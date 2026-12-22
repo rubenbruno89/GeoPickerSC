@@ -10,6 +10,9 @@
 > Sistema de geolocalização leve, moderno e **100% em um único arquivo HTML** para selecionar latitude e longitude clicando em um mapa *open source*.
 
 Sem backend, sem build, sem chave de API e sem dependências de instalação — basta abrir o arquivo no navegador.
+---
+
+**Acesse o site:**  https://rubenbruno89.github.io/GeoPickerSC/
 
 ---
 
