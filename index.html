@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoPicker — Seletor de Coordenadas</title>
+
+<!-- Leaflet (open source) + CDN alternativo -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+if (typeof L === 'undefined') {
+  document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">');
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"><\/script>');
+}
+</script>
+
+<style>
+  :root{
+    --bg:#0f1420; --panel:#171d2b; --panel-2:#1e2637; --line:#2a3447;
+    --txt:#e7ecf5; --muted:#8d9ab2; --brand:#3b82f6; --brand-2:#22d3ee;
+    --ok:#22c55e; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+       background:var(--bg);color:var(--txt);height:100vh;overflow:hidden}
+  .app{display:grid;grid-template-columns:380px 1fr;height:100vh}
+
+  .sidebar{background:var(--panel);border-right:1px solid var(--line);
+           display:flex;flex-direction:column;overflow-y:auto}
+  .brand{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;
+         align-items:center;gap:12px;
+         background:linear-gradient(135deg,rgba(59,130,246,.18),transparent)}
+  .brand .logo{width:40px;height:40px;border-radius:12px;
+       background:linear-gradient(135deg,var(--brand),var(--brand-2));
+       display:grid;place-items:center;font-size:20px}
+  .brand h1{font-size:17px;font-weight:600;letter-spacing:.2px}
+  .brand span{font-size:11.5px;color:var(--muted)}
+
+  .section{padding:16px 20px;border-bottom:1px solid var(--line)}
+  .label{font-size:11px;text-transform:uppercase;letter-spacing:1px;
+         color:var(--muted);margin-bottom:10px;font-weight:600;
+         display:flex;align-items:center;gap:6px}
+
+  input,select{width:100%;padding:11px 12px;border-radius:10px;
+    border:1px solid var(--line);background:var(--panel-2);color:var(--txt);
+    font-size:14px;outline:none;font-family:inherit;transition:.2s}
+  input:focus,select:focus{border-color:var(--brand);
+    box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+  .row{display:flex;gap:8px} .row>*{flex:1}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+  button{cursor:pointer;border:none;border-radius:10px;padding:11px 14px;
+    font-size:13.5px;font-weight:600;font-family:inherit;transition:.18s;
+    display:inline-flex;align-items:center;justify-content:center;gap:7px}
+  .btn-primary{background:linear-gradient(135deg,var(--brand),#2563eb);color:#fff}
+  .btn-primary:hover{filter:brightness(1.12);transform:translateY(-1px)}
+  .btn-ghost{background:var(--panel-2);color:var(--txt);border:1px solid var(--line)}
+  .btn-ghost:hover{background:#263044;border-color:var(--brand)}
+  .btn-sm{padding:8px 10px;font-size:12px}
+
+  .coord-card{background:var(--panel-2);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px;margin-bottom:10px;position:relative}
+  .coord-card .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .coord-card .v{font-size:19px;font-weight:700;font-family:'Consolas',monospace;
+    color:var(--brand-2);margin-top:4px;word-break:break-all}
+  .copy{position:absolute;top:10px;right:10px;background:transparent;
+    border:1px solid var(--line);color:var(--muted);padding:5px 8px;
+    font-size:11px;border-radius:7px}
+  .copy:hover{color:#fff;border-color:var(--brand);background:var(--brand)}
+
+  .addr{font-size:13px;color:var(--muted);line-height:1.5;background:var(--panel-2);
+    border:1px dashed var(--line);padding:12px;border-radius:10px;min-height:46px}
+
+  .results{margin-top:8px;max-height:220px;overflow-y:auto;display:none}
+  .results.show{display:block}
+  .res-item{padding:10px 12px;border-radius:9px;font-size:12.5px;cursor:pointer;
+    border:1px solid transparent;color:var(--muted);line-height:1.4}
+  .res-item:hover{background:var(--panel-2);border-color:var(--brand);color:var(--txt)}
+
+  .saved-item{display:flex;align-items:center;gap:10px;padding:10px;
+    background:var(--panel-2);border:1px solid var(--line);
+    border-radius:10px;margin-bottom:7px;font-size:12.5px}
+  .saved-item .info{flex:1;min-width:0}
+  .saved-item .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .saved-item .cd{color:var(--muted);font-family:monospace;font-size:11px}
+  .saved-item button{padding:5px 8px;font-size:11px;background:transparent;
+    color:var(--muted);border:1px solid var(--line)}
+  .saved-item button:hover{color:#fff;background:#ef4444;border-color:#ef4444}
+
+  .map-wrap{position:relative}
+  #map{width:100%;height:100%;background:#0b0f17}
+  .map-badge{position:absolute;z-index:500;top:14px;left:50%;
+    transform:translateX(-50%);background:rgba(23,29,43,.92);
+    backdrop-filter:blur(8px);border:1px solid var(--line);
+    padding:8px 16px;border-radius:30px;font-size:12.5px;
+    color:var(--muted);pointer-events:none;text-align:center}
+  .status{position:absolute;z-index:500;bottom:14px;left:14px;
+    background:rgba(23,29,43,.92);backdrop-filter:blur(8px);
+    border:1px solid var(--line);padding:7px 12px;border-radius:20px;
+    font-size:11.5px;color:var(--muted)}
+  .map-tools{position:absolute;z-index:500;bottom:22px;right:14px;
+    display:flex;flex-direction:column;gap:8px}
+  .map-tools button{width:44px;height:44px;border-radius:12px;padding:0;
+    font-size:17px;background:rgba(23,29,43,.94);backdrop-filter:blur(8px);
+    border:1px solid var(--line);color:var(--txt)}
+  .map-tools button:hover{background:var(--brand);border-color:var(--brand)}
+
+  .toast{position:fixed;bottom:24px;left:50%;
+    transform:translateX(-50%) translateY(80px);background:var(--ok);
+    color:#06240f;padding:11px 22px;border-radius:30px;font-size:13px;
+    font-weight:700;z-index:9999;opacity:0;transition:.3s;max-width:90vw}
+  .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:8px}
+  .hint b{color:var(--brand-2);font-weight:600}
+
+  ::-webkit-scrollbar{width:8px}
+  ::-webkit-scrollbar-thumb{background:#2d3952;border-radius:4px}
+  .leaflet-control-attribution{background:rgba(23,29,43,.85)!important;
+    color:var(--muted)!important;font-size:10px!important}
+  .leaflet-control-attribution a{color:var(--brand-2)!important}
+
+  @media(max-width:860px){
+    .app{grid-template-columns:1fr;grid-template-rows:45vh 55vh}
+    .sidebar{order:2;border-right:none;border-top:1px solid var(--line)}
+    .map-wrap{order:1}
+    .map-badge{font-size:11px;padding:7px 12px;width:92%}
+    .status{font-size:10px}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+
+    <div class="brand">
+      <div class="logo">📍</div>
+      <div>
+        <h1>GeoPicker</h1>
+        <span>Latitude &amp; Longitude · mapas sem API key</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">🔎 Buscar endereço / cidade</div>
+      <input id="search" type="text" placeholder="Ex.: Av. Paulista, São Paulo" autocomplete="off">
+      <div id="results" class="results"></div>
+    </div>
+
+    <div class="section">
+      <div class="label">🎯 Coordenadas selecionadas</div>
+
+      <div class="coord-card">
+        <button class="copy" onclick="copiar(document.getElementById('lat').textContent)">copiar</button>
+        <div class="k">Latitude</div><div class="v" id="lat">—</div>
+      </div>
+      <div class="coord-card">
+        <button class="copy" onclick="copiar(document.getElementById('lng').textContent)">copiar</button>
+        <div class="k">Longitude</div><div class="v" id="lng">—</div>
+      </div>
+      <div class="coord-card">
+        <button class="copy" onclick="copiar(document.getElementById('dms').textContent)">copiar</button>
+        <div class="k">Formato GMS (grau/min/seg)</div>
+        <div class="v" id="dms" style="font-size:14px;color:var(--txt)">—</div>
+      </div>
+
+      <div class="row" style="margin-top:4px">
+        <button class="btn-ghost btn-sm" onclick="copiar(coordTexto())">📋 Copiar par</button>
+        <button class="btn-ghost btn-sm" onclick="abrirGoogle()">🗺️ Abrir no Maps</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label">🏠 Endereço aproximado</div>
+      <div class="addr" id="endereco">Clique no mapa para selecionar um ponto.</div>
+    </div>
+
+    <div class="section">
+      <div class="label">⌨️ Ir para coordenada manual</div>
+      <div class="grid-2" style="margin-bottom:8px">
+        <input id="inLat" type="text" placeholder="Latitude">
+        <input id="inLng" type="text" placeholder="Longitude">
+      </div>
+      <button class="btn-primary" style="width:100%" onclick="irParaManual()">Localizar no mapa</button>
+    </div>
+
+    <div class="section">
+      <div class="label">💾 Pontos salvos</div>
+      <div class="row" style="margin-bottom:10px">
+        <input id="nomePonto" type="text" placeholder="Nome do local">
+        <button class="btn-primary btn-sm" style="flex:0 0 auto" onclick="salvarPonto()">Salvar</button>
+      </div>
+      <div id="listaSalvos"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn-ghost btn-sm" onclick="exportarJSON()">⬇️ JSON</button>
+        <button class="btn-ghost btn-sm" onclick="exportarCSV()">⬇️ CSV</button>
+      </div>
+    </div>
+
+    <div class="section" style="border:none">
+      <div class="label">🗺️ Estilo do mapa</div>
+      <select id="camada">
+        <option value="street">Esri Street (padrão · sem chave)</option>
+        <option value="topo">Esri Topo (relevo)</option>
+        <option value="light">Esri Claro</option>
+        <option value="dark">Esri Escuro</option>
+        <option value="sat">Esri Satélite + rótulos</option>
+        <option value="osmde">OSM.de (OpenStreetMap puro)</option>
+        <option value="osmfr">OSM France (OpenStreetMap puro)</option>
+      </select>
+      <div class="hint">
+        <b>Sem nenhuma chave de API.</b> Tiles públicos da <b>Esri</b> (com atribuição
+        obrigatória) e servidores voluntários <b>OSM.de / OSM France</b> com dados do
+        <b>OpenStreetMap</b>. Busca e endereço via <b>Photon</b> (Komoot, open source).
+        Se uma camada falhar, outra é ativada automaticamente.
+      </div>
+    </div>
+  </aside>
+
+  <div class="map-wrap">
+    <div class="map-badge">Clique no mapa ou arraste o marcador para capturar as coordenadas</div>
+    <div id="map"></div>
+    <div class="status" id="status">🟡 Carregando mapa…</div>
+    <div class="map-tools">
+      <button title="Minha localização (GPS)" onclick="minhaLocalizacao()">🧭</button>
+      <button title="Centralizar no marcador" onclick="centralizar()">🎯</button>
+      <button title="Limpar seleção" onclick="limpar()">🗑️</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==========================================================
+   0. UTILITÁRIOS + VERIFICAÇÃO DO LEAFLET
+   ========================================================== */
+if (typeof L === 'undefined') {
+  document.getElementById('map').innerHTML =
+    '<div style="padding:30px;color:#e7ecf5;font:14px system-ui;line-height:1.6">' +
+    'Não foi possível carregar o Leaflet (CDN bloqueada).<br>' +
+    'Baixe <b>leaflet.js</b> e <b>leaflet.css</b> e referencie os arquivos localmente.</div>';
+  throw new Error('Leaflet indisponível');
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let tToast;
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(tToast);
+  tToast = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+/* ==========================================================
+   1. MAPA — 100% sem CARTO e sem tile.openstreetmap.org
+   ========================================================== */
+const map = L.map('map', {
+  zoomControl:true, maxZoom:18,
+  updateWhenIdle:true, keepBuffer:2
+}).setView([-15.7801, -47.9292], 4);
+
+const A_ESRI = 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>';
+const A_OSM  = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+const BASE   = {maxZoom:18, maxNativeZoom:18, detectRetina:false, updateWhenIdle:true};
+const ESRI   = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+
+const esri = (servico, attr, extra={}) =>
+  L.tileLayer(ESRI + servico + '/MapServer/tile/{z}/{y}/{x}',
+              {...BASE, attribution:attr, ...extra});
+
+/* Cada entrada é um array: [base, overlay(opcional)] */
+const camadas = {
+  street: [ esri('World_Street_Map', A_ESRI + ' &mdash; Esri, DeLorme, NAVTEQ, USGS') ],
+  topo:   [ esri('World_Topo_Map',  A_ESRI + ' &mdash; Esri, USGS, NOAA') ],
+  light:  [ esri('Canvas/World_Light_Gray_Base', A_ESRI),
+            esri('Canvas/World_Light_Gray_Reference', '', {maxNativeZoom:16}) ],
+  dark:   [ esri('Canvas/World_Dark_Gray_Base', A_ESRI),
+            esri('Canvas/World_Dark_Gray_Reference', '', {maxNativeZoom:16}) ],
+  sat:    [ esri('World_Imagery', A_ESRI + ' &mdash; Maxar, Earthstar Geographics'),
+            esri('Reference/World_Boundaries_and_Places', '', {maxNativeZoom:16}) ],
+  osmde:  [ L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+              {...BASE, attribution: A_OSM + ' &mdash; OSM Deutschland'}) ],
+  osmfr:  [ L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+              {...BASE, subdomains:'abc', attribution: A_OSM + ' &mdash; OSM France'}) ]
+};
+
+const NOMES = {street:'Esri Street', topo:'Esri Topo', light:'Esri Claro',
+               dark:'Esri Escuro', sat:'Esri Satélite', osmde:'OSM.de', osmfr:'OSM France'};
+const ORDEM = ['street','topo','light','dark','sat','osmde','osmfr'];
+
+let camadaAtual = 'street', layersAtivos = [], trocando = false, failovers = 0;
+
+function ativarCamada(chave){
+  layersAtivos.forEach(l => { if(map.hasLayer(l)) map.removeLayer(l); });
+  layersAtivos = camadas[chave] || camadas.street;
+  camadaAtual  = chave;
+  layersAtivos.forEach(l => l.addTo(map));   // base primeiro, overlay por cima
+  $('camada').value = chave;
+  $('status').textContent = '🟢 ' + NOMES[chave] + ' · sem API key';
+}
+ativarCamada('street');
+
+/* Fallback automático: se 4 tiles falharem, tenta a próxima camada */
+function proxima(chave){
+  const i = ORDEM.indexOf(chave);
+  return ORDEM[(i + 1) % ORDEM.length];
+}
+function tratarErro(chave){
+  if(trocando || camadaAtual !== chave) return;
+  if(failovers >= 3){
+    $('status').textContent = '⚠️ Tiles indisponíveis · coordenadas ainda funcionam';
+    return;
+  }
+  trocando = true; failovers++;
+  const prox = proxima(chave);
+  ativarCamada(prox);
+  toast('Camada bloqueada → ' + NOMES[prox] + ' ativada');
+  setTimeout(()=>{ trocando = false; }, 6000);
+}
+Object.entries(camadas).forEach(([chave, arr]) => {
+  let erros = 0;
+  arr.forEach(layer => layer.on('tileerror', () => {
+    erros++;
+    if(erros >= 4) tratarErro(chave);
+  }));
+});
+$('camada').addEventListener('change', e => { failovers = 0; ativarCamada(e.target.value); });
+
+/* ==========================================================
+   2. MARCADOR E CAPTURA
+   ========================================================== */
+let marcador = null;
+let atual = null;
+let pontos = [];
+
+const icone = L.divIcon({
+  className:'',
+  html:`<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;
+         transform:rotate(-45deg);background:linear-gradient(135deg,#3b82f6,#22d3ee);
+         border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.5)"></div>`,
+  iconSize:[26,26], iconAnchor:[13,26]
+});
+
+map.on('click', e => definirPonto(e.latlng.lat, e.latlng.lng));
+
+function definirPonto(lat, lng, zoom){
+  atual = {lat:+lat, lng:+lng};
+
+  if(!marcador){
+    marcador = L.marker([lat,lng], {icon:icone, draggable:true}).addTo(map);
+    marcador.on('dragend', ev => {
+      const p = ev.target.getLatLng();
+      definirPonto(p.lat, p.lng);
+    });
+  } else {
+    marcador.setLatLng([lat,lng]);
+  }
+  if(zoom) map.setView([lat,lng], zoom);
+
+  $('lat').textContent = atual.lat.toFixed(6);
+  $('lng').textContent = atual.lng.toFixed(6);
+  $('dms').textContent = paraDMS(atual.lat,'lat') + '  ' + paraDMS(atual.lng,'lng');
+  $('inLat').value = atual.lat.toFixed(6);
+  $('inLng').value = atual.lng.toFixed(6);
+
+  marcador.bindPopup(
+    `<b>Ponto selecionado</b><br>${atual.lat.toFixed(6)}, ${atual.lng.toFixed(6)}`);
+  buscarEndereco(atual.lat, atual.lng);
+}
+
+function paraDMS(valor, tipo){
+  const dir = tipo === 'lat' ? (valor >= 0 ? 'N' : 'S') : (valor >= 0 ? 'L' : 'O');
+  const abs = Math.abs(valor);
+  const g = Math.floor(abs);
+  const m = Math.floor((abs - g) * 60);
+  const s = (((abs - g) * 60 - m) * 60).toFixed(2);
+  return `${g}°${m}'${s}"${dir}`;
+}
+
+/* ==========================================================
+   3. BUSCA / ENDEREÇO — Photon (Komoot) + fallback Nominatim
+   ========================================================== */
+function fmtPhoton(p){
+  return [
+    p.housenumber, p.street, p.name,
+    p.suburb || p.neighbourhood,
+    p.city || p.town || p.village,
+    p.state, p.postcode, p.country
+  ].filter(Boolean).filter((v,i,a)=>a.indexOf(v) === i).join(', ');
+}
+
+async function buscarEndereco(lat, lng){
+  const el = $('endereco');
+  el.textContent = 'Consultando endereço...';
+  try{
+    const r = await fetch(
+      `https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&lang=pt&limit=1`);
+    if(!r.ok) throw new Error('photon');
+    const d = await r.json();
+    const f = d.features && d.features[0];
+    el.textContent = f ? fmtPhoton(f.properties)
+                       : `Ponto ${lat.toFixed(6)}, ${lng.toFixed(6)} (sem endereço cadastrado).`;
+  }catch(err){
+    try{
+      const r2 = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&accept-language=pt-BR`);
+      const d2 = await r2.json();
+      el.textContent = d2.display_name ||
+        `Ponto ${lat.toFixed(6)}, ${lng.toFixed(6)} (sem endereço cadastrado).`;
+    }catch(e2){
+      el.textContent = `Ponto ${lat.toFixed(6)}, ${lng.toFixed(6)} · endereço indisponível no momento.`;
+    }
+  }
+}
+
+let timer = null;
+let ultimosResultados = [];
+
+$('search').addEventListener('input', function(){
+  clearTimeout(timer);
+  const q = this.value.trim();
+  const box = $('results');
+  if(q.length < 3){ box.classList.remove('show'); return; }
+
+  timer = setTimeout(async () => {
+    try{
+      const r = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=pt`);
+      if(!r.ok) throw new Error('photon');
+      const d = await r.json();
+      ultimosResultados = d.features || [];
+      box.innerHTML = ultimosResultados.length
+        ? ultimosResultados.map((f,i) =>
+            `<div class="res-item" onclick="escolherResultado(${i})">📌 ${esc(fmtPhoton(f.properties))}</div>`
+          ).join('')
+        : '<div class="res-item">Nenhum resultado encontrado.</div>';
+      box.classList.add('show');
+    }catch(e){
+      box.innerHTML = '<div class="res-item">Busca indisponível. Use a coordenada manual abaixo.</div>';
+      box.classList.add('show');
+    }
+  }, 500);
+});
+
+function escolherResultado(i){
+  const f = ultimosResultados[i];
+  if(!f) return;
+  const [lon, lat] = f.geometry.coordinates;
+  definirPonto(lat, lon, 16);
+  $('search').value = fmtPhoton(f.properties);
+  $('results').classList.remove('show');
+}
+
+/* ==========================================================
+   4. FERRAMENTAS
+   ========================================================== */
+function minhaLocalizacao(){
+  if(!navigator.geolocation) return toast('GPS não suportado neste navegador');
+  toast('Obtendo sua localização...');
+  navigator.geolocation.getCurrentPosition(
+    p => definirPonto(p.coords.latitude, p.coords.longitude, 16),
+    () => toast('Permissão negada · use HTTPS ou localhost'),
+    {enableHighAccuracy:true, timeout:10000}
+  );
+}
+
+function irParaManual(){
+  const la = parseFloat($('inLat').value.replace(',','.'));
+  const lo = parseFloat($('inLng').value.replace(',','.'));
+  if(isNaN(la)||isNaN(lo)||la<-90||la>90||lo<-180||lo>180)
+    return toast('Coordenada inválida');
+  definirPonto(la, lo, 16);
+}
+
+function centralizar(){
+  atual ? map.setView([atual.lat, atual.lng], 16) : toast('Nenhum ponto selecionado');
+}
+
+function limpar(){
+  if(marcador){ map.removeLayer(marcador); marcador = null; }
+  atual = null;
+  ['lat','lng','dms'].forEach(i => $(i).textContent = '—');
+  $('endereco').textContent = 'Clique no mapa para selecionar um ponto.';
+  $('inLat').value = ''; $('inLng').value = '';
+}
+
+function coordTexto(){
+  return atual ? `${atual.lat.toFixed(6)}, ${atual.lng.toFixed(6)}` : '';
+}
+
+function abrirGoogle(){
+  if(!atual) return toast('Selecione um ponto');
+  window.open(`https://www.google.com/maps?q=${atual.lat},${atual.lng}`, '_blank');
+}
+
+function copiar(txt){
+  if(!txt || txt === '—') return toast('Nada para copiar');
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(txt).then(()=>toast('Copiado: ' + txt));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast('Copiado: ' + txt); }
+    catch(e){ toast('Não foi possível copiar'); }
+    document.body.removeChild(ta);
+  }
+}
+
+/* ==========================================================
+   5. PONTOS SALVOS + EXPORTAÇÃO
+   ========================================================== */
+function salvarPonto(){
+  if(!atual) return toast('Selecione um ponto no mapa');
+  const nome = $('nomePonto').value.trim() || 'Ponto ' + (pontos.length + 1);
+  pontos.push({
+    nome,
+    latitude: +atual.lat.toFixed(6),
+    longitude: +atual.lng.toFixed(6),
+    endereco: $('endereco').textContent
+  });
+  $('nomePonto').value = '';
+  renderSalvos();
+  toast('Ponto salvo!');
+}
+
+function renderSalvos(){
+  const el = $('listaSalvos');
+  if(!pontos.length){
+    el.innerHTML = '<div style="color:var(--muted);font-size:12.5px">Nenhum ponto salvo ainda.</div>';
+    return;
+  }
+  el.innerHTML = pontos.map((p,i) => `
+    <div class="saved-item">
+      <div class="info" style="cursor:pointer"
+           onclick="definirPonto(${p.latitude},${p.longitude},16)">
+        <div class="nm">${esc(p.nome)}</div>
+        <div class="cd">${p.latitude}, ${p.longitude}</div>
+      </div>
+      <button onclick="pontos.splice(${i},1);renderSalvos()">✕</button>
+    </div>`).join('');
+}
+
+function baixar(conteudo, nome, tipo){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([conteudo], {type:tipo}));
+  a.download = nome; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+
+function exportarJSON(){
+  if(!pontos.length) return toast('Nenhum ponto salvo');
+  baixar(JSON.stringify(pontos, null, 2), 'coordenadas.json', 'application/json');
+}
+
+function exportarCSV(){
+  if(!pontos.length) return toast('Nenhum ponto salvo');
+  const q = s => '"' + String(s).replace(/"/g,'""') + '"';
+  const csv = 'nome;latitude;longitude;endereco\n' +
+    pontos.map(p => `${q(p.nome)};${p.latitude};${p.longitude};${q(p.endereco)}`).join('\n');
+  baixar('\ufeff' + csv, 'coordenadas.csv', 'text/csv;charset=utf-8');
+}
+
+/* Integração com seu sistema: chame enviarAoSistema() no botão de confirmar */
+async function enviarAoSistema(){
+  if(!atual) return toast('Selecione um ponto');
+  await fetch('/api/localizacao', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      latitude: atual.lat,
+      longitude: atual.lng,
+      endereco: $('endereco').textContent
+    })
+  });
+  toast('Enviado com sucesso!');
+}
+
+renderSalvos();
+</script>
+</body>
+</html>
